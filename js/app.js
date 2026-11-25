@@ -574,8 +574,19 @@
     renderPlay();
     run(GEN);
   }
+  // The winning play stays on the table a few seconds (winner's seat glows) before the end panel
+  // (manager brief 2026-11-25, from Catan: "the ending is a moment, not a cut").
+  const FINALE_MS = 5000, FINALE_FAST = 2500;
+  let finaleUntil = 0;
+  function startFinale() {
+    const ms = S().speed === 'fast' ? FINALE_FAST : FINALE_MS;
+    finaleUntil = Date.now() + ms;
+    clearTimeout(startFinale._t); startFinale._t = setTimeout(() => { if (store.tab === 'play') renderPlay(); }, ms + 20);
+  }
+  const inFinale = () => !!(G && G.over && Date.now() < finaleUntil);
   function finish() {
     if (!G.over) {
+      startFinale();
       G.over = true;
       if (!G.counted) {
         G.counted = true;
@@ -668,6 +679,7 @@
     if (pKey !== promptKey) { promptKey = pKey; promptAt = performance.now(); }
 
     // --- opponents, seated round the far side (laptop: an arc, outer seats nearer to you)
+    const finaleWin = inFinale() ? s.winner : -1;   // the winner's seat glows during the finale
     const nOpp = s.players.length - 1;
     const arc = TK ? (() => { const P = TK.seatPositions(nOpp), lo = Math.min(...P.map((q) => q.y)); return P.map((q) => +((q.y - lo) / 38).toFixed(3)); })() : [];
     const opps = s.players.map((pl, i) => {
@@ -691,7 +703,7 @@
       const seatInfo = G.online && SNAP && SNAP.seats ? SNAP.seats[i] : null;
       const away = seatInfo && seatInfo.kind === 'human' && !seatInfo.online ? ' <small class="away">away</small>' : '';
       const oi = i < ME ? i : i - 1;   // seat order round the far side of the table
-      return `<div class="opp ${isTurn ? 'turn' : ''} ${isAlive ? '' : 'out'} ${targetable ? 'targetable' : ''} ${targeted ? 'targeted' : ''}" data-opp="${i}" style="--arc:${arc[oi] || 0}">
+      return `<div class="opp ${isTurn ? 'turn' : ''} ${finaleWin === i ? 'won' : ''} ${isAlive ? '' : 'out'} ${targetable ? 'targetable' : ''} ${targeted ? 'targeted' : ''}" data-opp="${i}" style="--arc:${arc[oi] || 0}">
         ${sy}<div class="top">${s.rules.factions ? facChip(pl.side) : ''}<span class="nm">${esc(pl.name)}${away}</span>${coinPile(pl.coins)}</div>
         <div class="mid"><div class="cards">${cards}</div>${bars}</div></div>`;
     }).join('');
@@ -734,7 +746,7 @@
       <div class="opps">${opps}</div>
       <button class="log tlog" data-log="1" aria-label="Game log">${myTurn && !G.over && hint && hint.why && pd.kind !== 'exchange' && pd.kind !== 'pick' ? `<div class="why">Hint: ${esc(hint.why)}</div>` : ''}${logHTML(s)}</button>
       <div class="stage"><div class="court"><div class="court-deck" aria-label="Court deck"></div></div><div class="prompt">${stage}</div>${treasuryHTML(s)}</div>
-      <div class="me-row"><div class="cards">${myCards}</div>${coinPile(me.coins)}
+      <div class="me-row${finaleWin === ME ? ' won' : ''}"><div class="cards">${myCards}</div>${coinPile(me.coins)}
         <div class="side">${s.rules.factions ? `<div class="fac-me f${me.side}">${facChip(me.side)}${SIDE[me.side]}</div>` : ''}
           <div class="row">${canHint ? '<button class="btn small" data-hint="1">Hint</button>' : ''}${!G.online && !G.daily && !G.over && undoStack.length ? '<button class="btn small" data-undo="1" aria-label="Undo your last move">Undo</button>' : ''}<button class="btn small ghost" data-quit="1">${G.online ? 'Leave' : G.over ? 'Close' : 'Quit'}</button></div></div></div>
       <div class="actions refcard${s.rules.factions ? ' many' : ''}">${acts}</div>
@@ -785,6 +797,12 @@
     const s = G.s;
     const pd = s.pending;
     const nm = (i) => (i === ME ? 'You' : s.players[i].name);
+    if (G.over && inFinale()) {
+      const w = s.winner;
+      const last = [...s.events].reverse().filter((e) => e.t !== 'win' && e.t !== 'out').map((e) => logLine(e, s)).find(Boolean);
+      return `<div class="what finale"><div class="txt"><div class="t1">${w === ME ? 'You win!' : w >= 0 ? esc(nm(w)) + ' wins!' : 'Game over'}</div>
+        <div class="t2">${esc(last ? last.txt : '')}</div></div></div>`;
+    }
     if (G.over || !pd) {
       const w = s.winner;
       return `<div class="what"><div class="txt"><div class="t1">${w === ME ? 'You win!' : w >= 0 ? esc(nm(w)) + ' wins' : 'Game over'}</div>
@@ -1010,7 +1028,9 @@
       if (!fresh && evs.length > G.seen) noteEvents(evs.slice(G.seen));
       if (fresh && evs.filter((e) => e.t === 'turn').length === 1 && evs.length <= 2) { const s0 = G.s; setTimeout(() => fxDeal(s0), 0); }   // a brand-new game: deal sounds
       G.seen = evs.length;
+      const wasOver = G.over;
       G.over = snap.status === 'finished' || G.s.winner >= 0;
+      if (!fresh && !wasOver && G.over) startFinale();
       const pd = G.s.pending;
       if (!G.over && pd && pd.p === ME && (pd.kind === 'exchange' || pd.kind === 'pick')) {
         if (!$('.sheet .choose')) openExchange();

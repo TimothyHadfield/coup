@@ -105,6 +105,7 @@ Feature-complete per the common brief + phase-2 brief. Waiting on Tim's look at 
 - Hard bots used to loop forever (Assassinate vs bluffed Contessa between two last-card players, ~1.5% of games). Fixed by making repeat attacks into a past block less attractive; `ai.test.js` guards it (failed on the old AI: 300 turns).
 
 ## Decisions
+- 2026-11-25 (Catan lessons, build 17): the game's end is a moment: the winning play stays on the table 5 s (2.5 s on Fast) with "X wins!" + the deciding move in the middle and the winner's name plate / your cards glowing gold (`startFinale`, `.won` in `styles.css`), then the Review / New game panel. Online rooms too. Already fine: cards revealed at the end, random start online (local keeps the rulebook's "last winner starts"), no page scroll, own coins shown, computers paced 850 ms.
 - Examine (Inquisitor) is unblockable (one source says Contessa blocks; rulebook doesn't).
 - Block challenge order: the actor is asked first, then others in seat order.
 - Last game's winner starts the next local game (rulebook); online games pick at random.

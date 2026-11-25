@@ -728,3 +728,9 @@ input[type=text] { background: var(--bg-soft); border: 1px solid var(--line); co
 .rules-videos li { margin: 4px 0; }
 .rules-videos small { color: #6b5a44; }
 .rules-videos a { color: #1f5fa8; }
+/* finale: the winner's seat glows while the winning play stays on the table (2026-11-25) */
+#tab-play .opp.won .nm, #tab-play .me-row.won .cards { box-shadow: 0 0 0 2px #f5d76e, 0 0 18px rgba(245, 215, 110, .75); animation: wonPulse 1.1s ease-in-out infinite; }
+#tab-play .me-row.won .cards { border-radius: 8px; }
+@keyframes wonPulse { 50% { box-shadow: 0 0 0 3px #f5d76e, 0 0 26px rgba(245, 215, 110, .95); } }
+#tab-play .what.finale .t1 { color: #f5d76e; }
+@media (prefers-reduced-motion: reduce) { #tab-play .opp.won .nm, #tab-play .me-row.won .cards { animation: none; } }
