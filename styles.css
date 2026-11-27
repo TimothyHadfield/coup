@@ -734,3 +734,41 @@ input[type=text] { background: var(--bg-soft); border: 1px solid var(--line); co
 @keyframes wonPulse { 50% { box-shadow: 0 0 0 3px #f5d76e, 0 0 26px rgba(245, 215, 110, .95); } }
 #tab-play .what.finale .t1 { color: #f5d76e; }
 @media (prefers-reduced-motion: reduce) { #tab-play .opp.won .nm, #tab-play .me-row.won .cards { animation: none; } }
+
+/* ============================================================ fit pass (2026-11-27)
+   "make sure the user can actually see the full screen and everything" (tests/fit-ui.mjs) */
+/* phone, 3+ opponents: the name plate gets the seat's whole width (long names were cut to "Bart…");
+   the coins sit beside the cards, over the odds bars (one short stack + the count) */
+@media (max-width: 899px) {
+  #tab-play .opps:has(.opp:nth-child(3)) .opp { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto 1fr;
+    grid-template-areas: "nm nm" "cards coins" "cards bars"; justify-content: center; align-items: end; column-gap: 4px; row-gap: 2px; }
+  #tab-play .opps:has(.opp:nth-child(3)) .opp > .top, #tab-play .opps:has(.opp:nth-child(3)) .opp > .mid { display: contents; }
+  #tab-play .opps:has(.opp:nth-child(3)) .opp .nm { grid-area: nm; justify-self: center; padding: 1px 5px; }
+  #tab-play .opps:has(.opp:nth-child(3)) .opp .top:has(.fac) .nm { padding-left: 23px; }
+  #tab-play .opps:has(.opp:nth-child(3)) .opp .top .fac { grid-area: nm; justify-self: start; align-self: center; position: relative; z-index: 1; margin-left: 3px; }
+  #tab-play .opps:has(.opp:nth-child(3)) .opp .cards { grid-area: cards; }
+  #tab-play .opps:has(.opp:nth-child(3)) .opp .coin.pile { grid-area: coins; justify-self: start; gap: 2px; }
+  #tab-play .opps:has(.opp:nth-child(3)) .opp .coin.pile .heap { --st: 1 !important; height: calc(var(--coin-size) * .72 + 14px); }
+  #tab-play .opps:has(.opp:nth-child(3)) .opp .coin.pile .tbl-coin:nth-child(n+5) { display: none; }
+  #tab-play .opps:has(.opp:nth-child(3)) .opp .bars { grid-area: bars; width: 22px; height: 20px; align-self: end; justify-self: start; }
+  #tab-play .game .opps.fit:has(.opp:nth-child(3)) .opp .bars { height: min(30px, calc(var(--ocw) * .5)); }
+  #tab-play .opps:has(.opp:nth-child(3)) .opp .say { grid-area: nm; }
+  /* the log strip: a line that doesn't fit whole is left out instead of cut in half */
+  .game > .tlog { display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; column-gap: 40px; }
+  .game > .tlog div { width: 100%; flex: none; }
+  /* your own cards' names a little bigger (their subtitle is hidden here anyway) */
+  #tab-play .me-row .cardf .face svg text:not(.sub) { font-size: 16px; }
+  /* a question with 3+ answers on a full table (iPhone SE): the answers share one row, a long one on two
+     lines, instead of a second row that slid under your cards */
+  #tab-play .game.tight .stage .acts { flex-wrap: wrap; }
+  #tab-play .game.tight .stage .acts .btn { flex: 1 1 0; min-width: 84px; white-space: normal; line-height: 1.15; padding: 4px 4px; font-size: 13.5px; }
+}
+/* laptop: a long name + the Factions chip + a 12-coin heap fit one seat without cutting the name */
+@media (min-width: 900px) {
+  #tab-play .opp .top { gap: 4px; }
+  #tab-play .opp .nm { padding: 1px 9px; }
+}
+@media (max-width: 360px) {
+  #tab-play .opps:has(.opp:nth-child(3)) .opp .coin.pile { --coin-size: 12px; }
+  #tab-play .opps:has(.opp:nth-child(3)) .opp .nm { padding: 0 4px; }
+}

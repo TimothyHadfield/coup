@@ -119,7 +119,11 @@
       const baseW = card.offsetWidth, baseH = card.offsetHeight;
       const padB = parseFloat(cs.paddingBottom) || 0;          // laptop: room for the seats' arc
       const vExtra = seats[0].offsetHeight - top.offsetHeight - baseH;   // gaps + padding round the cards
-      const hExtra = mid.scrollWidth - 2 * baseW + (parseFloat(sc.paddingLeft) || 0) + (parseFloat(sc.paddingRight) || 0);
+      // crowded phone: the seat is a grid (name on top, coins over the odds bars beside the cards) and
+      // .mid is display:contents, so measure the cards + that side column instead
+      const side = (q) => { const e = seats[0].querySelector(q); return e ? e.offsetWidth : 0; };
+      const rowW = mid.getClientRects().length ? mid.scrollWidth : side('.cards') + (parseFloat(sc.columnGap) || 0) + Math.max(side('.coin.pile'), side('.bars'));
+      const hExtra = rowW - 2 * baseW + (parseFloat(sc.paddingLeft) || 0) + (parseFloat(sc.paddingRight) || 0);
       const reserve = desk ? 160 : land ? 110 : 140;           // the middle of the table keeps room for any question
       const slack = desk ? 0 : land ? 26 : 8;                  // the reference card grows when "bluff" labels wrap
       const avail = opps.offsetHeight + stage.offsetHeight - reserve - slack;

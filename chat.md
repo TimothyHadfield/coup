@@ -57,3 +57,10 @@
 
 ## 2026-10-28 — wave-3 kit sweep (build 16)
 - game-coach 1.2.0 + game-pwa 1.4.0 copied; offer `place:'auto'` avoiding Deal, own phone top-offer css removed. Verified: engine 24, odds 9, table 4, factions 15, ai 8, ui.wave3 21/21, pwa-check 18/18, offer rects at 393/320/659×393, Settings 320 no overflow, 393 + laptop screenshots looked at.
+
+## 2026-11-27 — fit pass (build 18, builder agent)
+- **Asked (Tim, all games):** "make sure the user can actually see the full screen and everything" — spacing/sizing only, no restyle.
+- **Found (6 players, 12-letter names, phone):** names cut to "Bart…"/"Ba…" at 393/320/659×393; on an iPhone SE a Block question's Allow button slid under your cards; the log strip showed a half-cut line; your cards' names 8.9-9.8 px.
+- **Built:** phone seats with 3+ opponents put the name plate across the whole seat and the coins (one short stack + count) over the odds bars beside the cards; log strip drops a line that doesn't fit whole; your cards' names 16/100 of the card (was 14); tight phone questions keep their answers on one row (long ones on two lines); laptop plate padding 12→9 px so name + Factions chip + 12 coins fit. `tests/fit-ui.mjs` (25 checks, 5 sizes × early/turn/challenge/block/factions).
+- **Verified:** fit-ui 12/20 failed on the old code, 25/25 now; engine/odds/table/factions, ui.visibility 14/14, ui.wave3, ui.improve, ui.fx, ui.play (393 + desktop), ui.edge; screenshots at all 5 sizes looked at.
+- **Open:** opponents' lost-card names stay 5-7 px on a 6-player phone (34 px cards; the tap close-up is the readable view) — Tim's call.

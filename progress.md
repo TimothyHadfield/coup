@@ -1,7 +1,7 @@
 # Coup — progress
 
 ## START HERE
-Read this, then `CLAUDE.md`, then `docs/rules-check.md`. Last updated: 2026-10-28 (wave 3: Factions variant, Learn videos, Confirm challenges, coach offer no longer covers the tab bar, `tests/factions.test.js` + `tests/ui.wave3.mjs`; before that the improve pass: Hard look-ahead, My stats / Daily / Undo / guided game / Rules / home-screen install, `tests/ui.improve.mjs`; before that the visibility pass, the weird-situation pass, the real-table look, sounds/animations and the visual design pass).
+Read this, then `CLAUDE.md`, then `docs/rules-check.md`. Last updated: 2026-11-27 (fit pass, build 18: full opponent names on phones, `tests/fit-ui.mjs`; before that 2026-10-28 wave 3: Factions variant, Learn videos, Confirm challenges, coach offer no longer covers the tab bar, `tests/factions.test.js` + `tests/ui.wave3.mjs`; before that the improve pass: Hard look-ahead, My stats / Daily / Undo / guided game / Rules / home-screen install, `tests/ui.improve.mjs`; before that the visibility pass, the weird-situation pass, the real-table look, sounds/animations and the visual design pass).
 
 ## Goal right now
 Feature-complete per the common brief + phase-2 brief. Waiting on Tim's look at it on his phone.
@@ -9,6 +9,7 @@ Feature-complete per the common brief + phase-2 brief. Waiting on Tim's look at 
 ## Status
 | Part | State |
 |---|---|
+| Fit pass 2026-11-27 (build 18) | Done: 6 players with 12-letter names show full names at 393/320/659×393 (were "Bart…"/"Ba…"), iPhone SE Block question no longer slides Allow under your cards, log strip never shows a half line, your cards' names ≥10 px; laptop seat fits name + Factions chip + 12 coins. CSS "fit pass" block at the end of `styles.css` + `fitSeats` measures the grid seat; `tests/fit-ui.mjs` (25 checks; 12/20 failed on the old code) |
 | Wave-3 kit sweep (build 16, 2026-10-28) | Done. game-coach 1.2.0 (offer `place:'auto', avoid:['#tab-play [data-new]']`, local phone `.coach-offer{top;bottom:auto}` removed, laptop right-corner rule kept) + game-pwa 1.4.0; offer clear of tab bar + Deal at 393×659/320×568/659×393; Settings 320 no sideways scroll; no `<select>`. |
 | Engine (base + Inquisitor + official 2-player deal) | Done, 24 tests |
 | Odds (exact Bayes over unseen cards + claim evidence) | Done, 9 tests (brute-force match) |
@@ -105,6 +106,7 @@ Feature-complete per the common brief + phase-2 brief. Waiting on Tim's look at 
 - Hard bots used to loop forever (Assassinate vs bluffed Contessa between two last-card players, ~1.5% of games). Fixed by making repeat attacks into a past block less attractive; `ai.test.js` guards it (failed on the old AI: 300 turns).
 
 ## Decisions
+- 2026-11-27 fit pass: on a phone with 3+ opponents each seat is name plate on top (whole seat width), cards, and beside them the coins (heap capped at one short stack of 4, count always shown) over shorter odds bars; on a 320 px phone with the Factions chip a 12-letter name may still shorten to ~80% ("Bartholo…"); tight-phone answers share one row and may wrap to two lines.
 - 2026-11-25 (Catan lessons, build 17): the game's end is a moment: the winning play stays on the table 5 s (2.5 s on Fast) with "X wins!" + the deciding move in the middle and the winner's name plate / your cards glowing gold (`startFinale`, `.won` in `styles.css`), then the Review / New game panel. Online rooms too. Already fine: cards revealed at the end, random start online (local keeps the rulebook's "last winner starts"), no page scroll, own coins shown, computers paced 850 ms.
 - Examine (Inquisitor) is unblockable (one source says Contessa blocks; rulebook doesn't).
 - Block challenge order: the actor is asked first, then others in seat order.
@@ -138,6 +140,7 @@ Feature-complete per the common brief + phase-2 brief. Waiting on Tim's look at 
 - Weird-situation pass: page left in the background for 10 minutes, Firestore dropping mid-game, AFK / host leaving online, and the "finished room with no winner" guard were not run (reasoned).
 - Factions online with real people (node online test + engine stand-in test only); Factions + Inquisitor together only run in node tests; Hard's search speed under Factions on a phone.
 - Rule edge: 2-player-variant coin split (GameRules says both 1 coin).
+- Fit pass (2026-11-27): opponents' lost-card names are still 6.6 px (393), 5.1 px (320), 5.8 px (659×393) with 6 players: the seat is width-limited (3 seats across), "Ambassador" can't be 10 px on a 34 px card. Tim's call whether to add a readable caption; the close-up on tap is the readable view today.
 - Visibility pass: with 6 players on a phone, opponents' cards stay 34-36 px wide (lost-card names ~7 px); the height is the limit because the middle keeps room for any question so nothing jumps. Tap a seat for the 112 px close-up. Laptop Hint/Quit stay small (Tim's call, see Decisions).
 
 ## Rejected / parked
