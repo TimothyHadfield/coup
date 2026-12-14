@@ -1,1 +1,1 @@
-window.COUP_BUILD = '2026-11-27.1';
+window.COUP_BUILD = '2026-12-14.1';

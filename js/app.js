@@ -285,7 +285,48 @@
       if (e.t === 'challenge' && e.by === ME && !e.truth) caught++;
     });
     const cardsLeft = s.players[ME].cards.filter((c) => !c.dead).length;
-    return { players: s.players.length, claims, bluffs, bluffsOk, caught, cardsLeft, oddsOff: !S().showOdds };
+    return { players: s.players.length, claims, bluffs, bluffsOk, caught, cardsLeft, oddsOff: !oddsOn() };
+  }
+  // Names for the Stats tab (the game log, kit 2.0)
+  const LOG = { roundsName: 'Your turns', note: 'No undo, hints, odds or study mode. Quitting is a loss.',
+    x: { place: { name: 'Place', dp: 1 }, claims: { name: 'Claims you made', dp: 1 }, bluff: { name: 'Claims that were bluffs', pct: true }, safe: { name: 'Bluffs not caught', pct: true }, calls: { name: 'Challenges you made', dp: 1 }, right: { name: 'Your challenges right', pct: true }, cards: { name: 'Cards left', dp: 1 } } };
+  const variantOf = (s) => [s.rules.chars.includes('Inquisitor') ? 'Inquisitor' : '', s.rules.twoPlayerDeal ? '2-player deal' : '', s.rules.factions ? 'Factions' : ''].filter(Boolean).join(', ') || 'Base game';
+  const seatOf = (s) => { const t = s.events.find((e) => e.t === 'turn'), n = s.players.length; return t && t.p >= 0 ? (ME - t.p + n) % n + 1 : null; };
+  function logDetails(s) {
+    const x = gameExtra(s), n = s.players.length, ev = s.events, out = ev.filter((e) => e.t === 'out').map((e) => e.p), at = out.indexOf(ME);
+    const known = ev.some((e) => e.p === ME && (e.claim || e.t === 'block') && e._true !== undefined), ch = ev.filter((e) => e.t === 'challenge' && e.by === ME);
+    return { rounds: ev.filter((e) => e.t === 'turn' && e.p === ME).length, players: n, seat: seatOf(s), variant: variantOf(s),
+      x: { place: at >= 0 ? n - at : s.winner === ME ? 1 : null, claims: x.claims, bluff: known && x.claims ? x.bluffs / x.claims : null, safe: known && x.bluffs ? x.bluffsOk / x.bluffs : null,
+        calls: ch.length, right: ch.length ? x.caught / ch.length : null, cards: x.cardsLeft } };
+  }
+  // ---- the game log (shared kit js/profile.js) follows the table: opens the record, or carries it on after a reload (repeats are ignored)
+  const slotNow = () => (G && G.online ? 'online' : 'g');
+  const isChal = () => !!Profile && !!G && Profile.isChallenge(slotNow());
+  const oddsOn = () => S().showOdds && !isChal();
+  const peekOn = () => S().peek && !isChal();
+  /** Leaving a challenge game says what it costs first; otherwise the game's own question (ask = null: none). */
+  function askLeave(slot, ask, then) {
+    const o = Profile && Profile.openGame(slot);
+    if (o && o.c) Profile.confirmQuit(slot).then((y) => { if (y) then(); }); else if (ask) confirmBox(ask[0], ask[1], ask[2], then); else then();
+  }
+  function logSync() {
+    if (!Profile) return;
+    let code = null; try { code = localStorage.getItem('online.coup'); } catch (e) { /* blocked */ }
+    if (!(G && G.online) && !store.netOn && !code) Profile.settle(false, 'online');
+    if (G && G.online) {
+      const s = G.s;
+      if (!G.over && SNAP && SNAP.code && SNAP.mySeat >= 0) Profile.begin({ slot: 'online', key: SNAP.code, mode: 'online', players: s.players.length, seat: seatOf(s), variant: variantOf(s), opp: (SNAP.seats || []).filter((x) => x.kind !== 'human').map(() => G.level || 'medium') });
+      return;
+    }
+    const g = G || store.game;
+    if (!g || !g.s || g.tutorial) { Profile.settle(false); return; }
+    if (!G || g.recorded || g.over) return;
+    const n = g.s.players.length;
+    Profile.begin({ key: g.id, mode: 'computer', level: g.level, players: n, seat: seatOf(g.s), variant: variantOf(g.s), opp: new Array(n - 1).fill(g.level), daily: !!g.daily, seed: g.seed, challenge: g.fresh ? undefined : false });
+  }
+  function recordOnline() {
+    if (!Profile || !G || !G.over || !Profile.openGame('online') || !(G.s.winner >= 0)) return;
+    try { Profile.recordResult({ mode: 'online', level: null, won: G.s.winner === ME, log: Object.assign(logDetails(G.s), { slot: 'online' }) }); } catch (e) { /* stats never break the game */ }
   }
   function recordProfile(iWon, g) {
     g = g || G;
@@ -294,6 +335,7 @@
     const r = g.helped ? { mode: 'help', level: null, won: !!iWon } : { mode: 'computer', level: g.level, won: !!iWon };
     r.extra = gameExtra(g.s);
     if (g.daily) { r.daily = true; r.date = g.daily; }
+    r.log = Object.assign(logDetails(g.s), g.over || g.s.winner >= 0 ? {} : { abort: true });
     try { Profile.recordResult(r); } catch (e) { /* stats never break the game */ }
   }
   // Quitting (or dealing again) after your first move counts as a loss. The game may be off the table
@@ -303,9 +345,10 @@
   function recordQuit() {
     const g = localGame();
     if (movedIn(g)) recordProfile(false, g);
+    else if (Profile && g && !g.over) Profile.abandon();
   }
   function undo() {
-    if (!G || G.online || G.daily || G.over || !undoStack.length) return;
+    if (!G || G.online || G.daily || G.over || isChal() || !undoStack.length) return;
     const o = JSON.parse(undoStack.pop());
     GEN++;
     G.s = o.s; G.calls = G.calls.slice(0, o.calls); G.helped = true;
@@ -322,8 +365,9 @@
 
   // how: { daily: 'YYYY-MM-DD' } today's Daily game (same deal for everyone, 3 Hard computers, base rules)
   //      { tutorial: true }     the guided first game (2 Easy computers, a fixed deal, you start)
-  function newGame(how) {
+  function newGame(how, sure) {
     how = how || {};
+    if (!sure) { askLeave('g', null, () => newGame(how, true)); return; }   // a challenge game still open: say what leaving costs
     if (COACH) COACH.closeOffer();      // a deal answers "New to Coup?" with no
     recordQuit();                       // leaving a game you had played in counts as a loss
     GEN++;
@@ -336,7 +380,7 @@
     if (how.tutorial) { n = TUTORIAL.players; rules = {}; first = 0; level = TUTORIAL.level; seed = TUTORIAL.seed; }
     const names = ['You'].concat(BOT_NAMES.slice(0, n - 1));
     const s = E.newGame({ names, seed, rules, first });
-    G = { s, level, calls: [], over: false, counted: false, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) };
+    G = { s, level, calls: [], over: false, counted: false, fresh: true, seed, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) };
     if (how.daily) G.daily = how.daily;
     if (how.tutorial) G.tutorial = true;
     undoStack = [];
@@ -670,11 +714,12 @@
   function renderPlay() {
     const root = $('#tab-play');
     if (store.tab !== 'play') return;
+    logSync();
     if (!G) { root.innerHTML = `<div class="felt tbl-surface tbl-wood-dark">${NET && SNAP && SNAP.status !== 'none' ? lobbyHTML() : setupHTML()}</div>`; return; }
     if (!G.online && !G.over && !G.s.pending) { finish(); return; }   // the game just ended
     const s = G.s;
     const pd = s.pending;
-    const post = S().showOdds ? posteriorNow() : null;
+    const post = oddsOn() ? posteriorNow() : null;
     const myTurn = pd && isHuman(pd.p);
     const now = Date.now();
     const chars = s.rules.chars;
@@ -689,7 +734,7 @@
     const opps = s.players.map((pl, i) => {
       if (i === ME) return '';
       const isAlive = E.alive(pl);
-      const reveal = G.over || S().peek;
+      const reveal = G.over || peekOn();
       const cards = pl.cards.map((cd, k) => {
         const key = i + ':' + k + ':' + cd.c;
         if (cd.dead) {
@@ -725,7 +770,7 @@
       }
       return cardEl(cd.c, { pick: pickMine, data: pickMine ? { card: k } : null, rot: k ? 4 : -5 });
     }).join('');
-    const canHint = myTurn && !G.over;
+    const canHint = myTurn && !G.over && !isChal();
     // --- actions
     const legal = myTurn && pd.kind === 'action' ? E.legalActions(s, ME) : [];
     const acts = E.actionsInPlay(s).map((a) => {
@@ -752,7 +797,7 @@
       <div class="stage"><div class="court"><div class="court-deck" aria-label="Court deck"></div></div><div class="prompt">${stage}</div>${treasuryHTML(s)}</div>
       <div class="me-row${finaleWin === ME ? ' won' : ''}"><div class="cards">${myCards}</div>${coinPile(me.coins)}
         <div class="side">${s.rules.factions ? `<div class="fac-me f${me.side}">${facChip(me.side)}${SIDE[me.side]}</div>` : ''}
-          <div class="row">${canHint ? '<button class="btn small" data-hint="1">Hint</button>' : ''}${!G.online && !G.daily && !G.over && undoStack.length ? '<button class="btn small" data-undo="1" aria-label="Undo your last move">Undo</button>' : ''}<button class="btn small ghost" data-quit="1">${G.online ? 'Leave' : G.over ? 'Close' : 'Quit'}</button></div></div></div>
+          <div class="row">${isChal() ? Profile.markHTML(slotNow()) : ''}${canHint ? '<button class="btn small" data-hint="1">Hint</button>' : ''}${!G.online && !G.daily && !G.over && !isChal() && undoStack.length ? '<button class="btn small" data-undo="1" aria-label="Undo your last move">Undo</button>' : ''}<button class="btn small ghost" data-quit="1">${G.online ? 'Leave' : G.over ? 'Close' : 'Quit'}</button></div></div></div>
       <div class="actions refcard${s.rules.factions ? ' many' : ''}">${acts}</div>
     </div>${side}</div></div>`;
     fitSeats(root);
@@ -773,9 +818,9 @@
   function openSeat(i) {
     const s = G.s, pl = s.players[i];
     if (!pl) return;
-    const reveal = G.over || S().peek;
+    const reveal = G.over || peekOn();
     const cards = pl.cards.map((cd) => cardEl(cd.dead || reveal ? cd.c : null, { size: 'lg', dead: cd.dead })).join('');
-    const post = S().showOdds && E.alive(pl) && !G.over ? posteriorNow() : null;
+    const post = oddsOn() && E.alive(pl) && !G.over ? posteriorNow() : null;
     const chars = s.rules.chars;
     const odds = post && post[i] ? `<table class="oddsT"><tr>${chars.map((c) => `<th><span class="chip" style="background:${COLORS[c]}"></span>${c.slice(0, 4)}</th>`).join('')}</tr>
       <tr>${chars.map((c) => `<td style="color:${scale(post[i].has[c])}">${pctTxt(post[i].has[c])}</td>`).join('')}</tr></table>` : '';
@@ -786,7 +831,7 @@
   function oddsTable(post) {
     if (!G) return '';
     const s = G.s, chars = s.rules.chars;
-    if (!post) return '<p class="muted" style="margin:0">Odds are off in Settings.</p>';
+    if (!post) return `<p class="muted" style="margin:0">Odds are off ${isChal() ? 'in a challenge game' : 'in Settings'}.</p>`;
     const head = `<tr><th></th>${chars.map((c) => `<th><span class="chip" style="background:${COLORS[c]}"></span>${c.slice(0, 4)}</th>`).join('')}</tr>`;
     const rows = s.players.map((pl, i) => {
       if (i === ME || !post[i]) return '';
@@ -818,7 +863,7 @@
       const last = [...s.events].reverse().map((e) => logLine(e, s)).find(Boolean);
       return `<div class="what"><div class="txt"><div class="t1">${esc(last ? last.txt : '')}</div><div class="t2">${esc(nm(pd.p))} is thinking…</div></div></div>`;
     }
-    const pctBox = (p) => (p == null ? '' : `<div class="pct"><b style="color:${scale(p)}">${pctTxt(p)}</b><small>true <button class="q" data-help="claim" aria-label="How is this worked out">?</button></small></div>`);
+    const pctBox = (p) => (p == null || isChal() ? '' : `<div class="pct"><b style="color:${scale(p)}">${pctTxt(p)}</b><small>true <button class="q" data-help="claim" aria-label="How is this worked out">?</button></small></div>`);
     const H = (k) => (hint && hint.d && hint.d[k]);
     switch (pd.kind) {
       case 'action':
@@ -867,7 +912,7 @@
     const draw = () => {
       const opts = pd.options.map((c, i) => cardEl(c, { size: 'lg', pick: true, chosen: chosen.includes(i), data: { s: 'c' + i } })).join('');
       const why = hint && hint.why ? `<div class="why" style="color:var(--warm);font-size:13px">Hint: ${esc(hint.why)}</div>` : '';
-      sheet(`<h3>${pd.kind === 'pick' ? 'Keep 1 card' : 'Keep ' + pd.keep + ' of ' + pd.options.length}<button class="btn small" data-s="hint">Hint</button></h3>
+      sheet(`<h3>${pd.kind === 'pick' ? 'Keep 1 card' : 'Keep ' + pd.keep + ' of ' + pd.options.length}${isChal() ? '' : '<button class="btn small" data-s="hint">Hint</button>'}</h3>
         <div class="body"><p class="muted" style="margin:0 0 4px">${pd.kind === 'pick' ? 'The other 4 leave the game face down.' : 'The rest go back into the deck.'}</p>
         <div class="choose">${opts}</div>${why}</div>
         <div class="foot"><button class="btn primary" data-s="ok" ${chosen.length === pd.keep ? '' : 'disabled'}>Keep ${chosen.length}/${pd.keep}</button></div>`,
@@ -991,6 +1036,7 @@
   }
   async function netLeave() {
     const room = NET;
+    if (Profile) Profile.abandon('online');
     NET = null; SNAP = null; G = null; ME = 0;
     store.netOn = false; save();
     closeSheet(); renderPlay();
@@ -1011,6 +1057,7 @@
     if (snap) netLog({ t: 'snap', st: snap.status, toAct: snap.toAct, turn: snap.pub && snap.pub.turnNo, pd: snap.mine && snap.mine.pending ? snap.mine.pending.kind : '', err: snap.error || '' });
     if (!snap || ['none', 'closed', 'left'].includes(snap.status)) {
       if (snap && snap.status === 'closed') toast('The host closed the room.');
+      if (Profile && snap && snap.status !== 'none') Profile[snap.status === 'closed' ? 'cancel' : 'abandon']('online');
       if (snap && snap.status !== 'none') { NET = null; store.netOn = false; save(); }
       SNAP = null; G = null; ME = 0;
       renderPlay(); return;
@@ -1035,6 +1082,7 @@
       const wasOver = G.over;
       G.over = snap.status === 'finished' || G.s.winner >= 0;
       if (!fresh && !wasOver && G.over) startFinale();
+      logSync(); recordOnline();
       const pd = G.s.pending;
       if (!G.over && pd && pd.p === ME && (pd.kind === 'exchange' || pd.kind === 'pick')) {
         if (!$('.sheet .choose')) openExchange();
@@ -1126,6 +1174,7 @@
       <div class="panel"><h2>Opponents</h2><div class="seg">${[1, 2, 3, 4, 5].map((n) => `<button class="${st.opps === n ? 'on' : ''}" data-opps="${n}">${n}</button>`).join('')}</div></div>
       <div class="panel"><h2>Computer level <button class="q" data-help="strength" aria-label="How strong">?</button></h2>
         <div class="seg">${lv('easy', 'Easy', notes.easy)}${lv('medium', 'Medium', notes.medium)}${lv('hard', 'Hard', notes.hard)}</div></div>
+      ${Profile ? `<div class="chal-row">${Profile.challengeHTML()}</div>` : ''}
       <div class="row" style="gap:8px"><button class="btn primary" data-new="1" style="flex:2;min-height:50px;font-size:17px">Deal</button><button class="btn" data-online="1" style="flex:1;min-height:50px">Online</button></div>${resume}
       ${Profile ? `<div class="row pf-row"><button class="btn pf-open me-btn" data-me="1" aria-label="My stats">${meLabel()}</button><button class="btn daily-btn" data-daily="1">${dailyLabel()}</button></div>` : `<div class="record">Your wins: ${rec}</div>`}
     </div>`;
@@ -1449,7 +1498,7 @@
     if (ds.new) { closeSheet(); newGame(); return; }
     if (ds.online) { if (COACH) COACH.closeOffer(); openOnline(); return; }
     if (ds.netleave) {
-      if (G && !G.over) { confirmBox('Leave this game?', 'A computer takes over your seat.', 'Leave', netLeave); return; }
+      if (G && !G.over) { askLeave('online', ['Leave this game?', 'A computer takes over your seat.', 'Leave'], netLeave); return; }
       netLeave(); return;
     }
     if (ds.netstart) { if (NET) NET.start().then((r) => { if (r && !r.ok) toast(netMsg(r.message)); }); return; }
@@ -1461,9 +1510,9 @@
     }
     if (ds.resume) { G = store.game; renderPlay(); run(++GEN); return; }
     if (ds.quit) {
-      if (G && G.online) { if (G.over) netLeave(); else confirmBox('Leave this game?', 'A computer takes over your seat.', 'Leave', netLeave); return; }
+      if (G && G.online) { if (G.over) netLeave(); else askLeave('online', ['Leave this game?', 'A computer takes over your seat.', 'Leave'], netLeave); return; }
       if (G && G.over) { quitGame(); return; }
-      confirmBox('Quit this game?', G && G.moved && !G.tutorial ? 'It counts as a loss in My stats.' : 'It will count as unfinished.', 'Quit', quitGame); return;
+      askLeave('g', ['Quit this game?', G && G.moved && !G.tutorial ? 'It counts as a loss in My stats.' : 'It will count as unfinished.', 'Quit'], quitGame); return;
     }
     if (ds.review) { openReview(); return; }
     if (ds.undo) { undo(); return; }
@@ -1625,7 +1674,7 @@
     try {
       Profile.init({
         game: 'coup', levels: PF_LEVELS, achievements: ACHIEVEMENTS, draws: false,
-        modes: { computer: { name: 'Vs the computer' }, help: { name: 'With Hint or Undo' }, online: { hide: true }, friends: { hide: true } },
+        modes: { computer: { name: 'Vs the computer' }, help: { name: 'With Hint or Undo' }, online: { name: 'Online' }, friends: { hide: true } }, log: LOG,
         daily: { title: 'Daily game', onPlay: () => startDaily() },
         onChange: (what) => { if (store.tab === 'play' && !G && (what === 'me' || what === 'import' || what === 'result' || what === 'reset')) renderPlay(); },
       });
@@ -1636,8 +1685,8 @@
         for (const k of ['easy', 'medium', 'hard']) {
           let w = Math.min(200, store.stats[k].w), l = Math.min(200, store.stats[k].g - store.stats[k].w);
           while (w > 0 || l > 0) {   // interleaved, so moving them in doesn't invent a winning streak
-            if (l > 0) { l--; Profile.recordResult({ mode: 'computer', level: null, won: false, date: day, quiet: true }); }
-            if (w > 0) { w--; Profile.recordResult({ mode: 'computer', level: null, won: true, date: day, quiet: true }); }
+            if (l > 0) { l--; Profile.recordResult({ mode: 'computer', level: null, won: false, date: day, quiet: true, log: false }); }
+            if (w > 0) { w--; Profile.recordResult({ mode: 'computer', level: null, won: true, date: day, quiet: true, log: false }); }
           }
         }
       }

@@ -1,6 +1,7 @@
 # Coup — progress
 
 ## START HERE
+2026-12-14 (build 20): **game log + challenge games** (profile kit 2.0, copied unchanged). `logSync()` in `js/app.js` runs on every play render; names and per-game numbers are `LOG`/`logDetails`. A challenge game has no Undo, hint, odds or study mode. Online games are now logged (not rated); not checked on live Firebase. Test: `node tests/challenge-ui.mjs <url> <outDir>`.
 Read this, then `CLAUDE.md`, then `docs/rules-check.md`. Last updated: 2026-11-27 (fit pass, build 18: full opponent names on phones, `tests/fit-ui.mjs`; before that 2026-10-28 wave 3: Factions variant, Learn videos, Confirm challenges, coach offer no longer covers the tab bar, `tests/factions.test.js` + `tests/ui.wave3.mjs`; before that the improve pass: Hard look-ahead, My stats / Daily / Undo / guided game / Rules / home-screen install, `tests/ui.improve.mjs`; before that the visibility pass, the weird-situation pass, the real-table look, sounds/animations and the visual design pass).
 
 ## Goal right now
