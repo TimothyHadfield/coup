@@ -772,3 +772,5 @@ input[type=text] { background: var(--bg-soft); border: 1px solid var(--line); co
   #tab-play .opps:has(.opp:nth-child(3)) .opp .coin.pile { --coin-size: 12px; }
   #tab-play .opps:has(.opp:nth-child(3)) .opp .nm { padding: 0 4px; }
 }
+/* Find players (shared online.js) in the Play online sheet: full width under Make a room */
+.sheet [data-online-find] { width: 100%; min-height: 46px; margin-top: 8px; }
