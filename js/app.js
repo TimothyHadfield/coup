@@ -997,12 +997,16 @@
   let netBusy = false;
   async function netRoom() {
     if (NET) return NET;
-    const mod = await import(new URL('js/online.js?v=a3d0418b', document.baseURI).href);
+    const mod = await import(new URL('js/online.js?v=9e5f984d', document.baseURI).href);
     NET = mod.createOnline({ game: window.CoupGame.game, gameId: 'coup', botDelayMs: SPEED[S().speed] });
     NET.on('change', onSnap);
     NET.on('error', (msg) => toast(netMsg(msg && msg.message || msg)));
     return NET;
   }
+  // "Find players": lists waiting rooms; one tap types the code and presses Join.
+  import(new URL('js/online.js?v=9e5f984d', document.baseURI).href).then((mod) => {
+    mod.findPlayers({ online: () => netRoom(), code: '#netCode', join: '.sheet [data-s="join"]', create: '.sheet [data-s="create"]' });
+  }).catch(() => {});
   // a browser's technical error ("Importing a module script failed.") in words a player understands
   function netMsg(m) {
     m = String(m || '');
@@ -1023,7 +1027,7 @@
   }
   async function netJoin(code) {
     code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length !== 5) { toast('Room codes have 5 letters.'); return; }
+    if (!/^([0-9]{2}|[A-Z0-9]{4,8})$/.test(code)) { toast('Type the room code.'); return; }
     if (netBusy) return; netBusy = true;
     toast('Looking for room ' + code + '…');
     try {
@@ -1478,7 +1482,7 @@
     bluff: 'How often a player who does NOT hold a card still claims it, compared with a player who does. Pick what fits your table; it changes every odds number.',
     factions: 'From the Reformation expansion. Everyone is a Loyalist or a Reformist, alternating round the table. While both sides are still in play you can\'t Coup, Assassinate, Steal from (or Examine) your own side, or block their Foreign aid. Convert: pay 1 to switch your own side, or 2 to switch someone else\'s; the coins go to the Almshouse. Embezzle: claim you have NO Duke and take everything in the Almshouse. If challenged and you hold a Duke, you lose a card; if not, you show your cards, shuffle them in and draw new ones, and the challenger loses a card. The computers play it too.',
     twodeal: 'The rulebook\'s 2-player setup: each player picks 1 card from a set of all five characters and sets the other 4 aside face down, then gets 1 random card. The deck is only 3 cards.',
-    online: 'Make a room and share the 5-letter code. Each seat is a friend or a computer. The host’s browser runs the computers and checks every move, and each player’s cards are only ever sent to that player. If someone drops out, a computer keeps their seat going; reloading the page puts you back in.',
+    online: 'Make a room and share the 2-digit code (or friends tap Find players). Each seat is a friend or a computer. The host’s browser runs the computers and checks every move, and each player’s cards are only ever sent to that player. If someone drops out, a computer keeps their seat going; reloading the page puts you back in.',
     table: 'Use this with real cards. Record each turn with a few taps; the odds update for every claim. If you add your own cards, the odds count them too. Bluff habits of each name carry over between games.',
   };
 

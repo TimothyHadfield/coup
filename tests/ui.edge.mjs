@@ -479,7 +479,7 @@ await scenario('O-offline-then-online', 'no internet on the first try, connectio
   const code = await page.waitForSelector('.lobby .code', { timeout: 20000 }).then((e) => e.textContent()).catch(() => '');
   if (code) { await page.click('[data-netleave]'); await page.waitForTimeout(1500); }
   await ctx.close();
-  return { pass: /^[A-Z0-9]{5}$/.test(code), note: 'room ' + (code || 'none') };
+  return { pass: /^[1-9][0-9]$/.test(code), note: 'room ' + (code || 'none') };
 });
 await scenario('O-bad-codes','Join with a short code / blank name gives a clear message', async () => {
   const { ctx, page } = await open('phone');
@@ -488,7 +488,7 @@ await scenario('O-bad-codes','Join with a short code / blank name gives a clear 
   await page.fill('#netName', 'Tim'); await page.fill('#netCode', 'AB'); await page.click('.sheet [data-s="join"]');
   const b = await page.textContent('.toast');
   await ctx.close();
-  return { pass: /name/.test(a) && /5 letters/.test(b), note: a + ' / ' + b };
+  return { pass: /name/.test(a) && /room code/.test(b), note: a + ' / ' + b };
 });
 
 await browser.close();
