@@ -997,14 +997,14 @@
   let netBusy = false;
   async function netRoom() {
     if (NET) return NET;
-    const mod = await import(new URL('js/online.js?v=7fa634ee', document.baseURI).href);
+    const mod = await import(new URL('js/online.js?v=b68202f2', document.baseURI).href);
     NET = mod.createOnline({ game: window.CoupGame.game, gameId: 'coup', botDelayMs: SPEED[S().speed] });
     NET.on('change', onSnap);
     NET.on('error', (msg) => toast(netMsg(msg && msg.message || msg)));
     return NET;
   }
   // "Find players": lists waiting rooms; one tap types the code and presses Join.
-  import(new URL('js/online.js?v=7fa634ee', document.baseURI).href).then((mod) => {
+  import(new URL('js/online.js?v=b68202f2', document.baseURI).href).then((mod) => {
     mod.findPlayers({ online: () => netRoom(), code: '#netCode', join: '.sheet [data-s="join"]', create: '.sheet [data-s="create"]' });
   }).catch(() => {});
   // a browser's technical error ("Importing a module script failed.") in words a player understands
