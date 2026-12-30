@@ -792,7 +792,7 @@
       <div class="log">${logHTML(s)}</div></div>`;
 
     root.innerHTML = `<div class="felt tbl-surface tbl-wood-dark"><div class="playwrap"><div class="game">
-      <div class="opps">${opps}</div>
+      <a class="hub" href="../" aria-label="All games"><img src="icon.svg" alt=""></a><div class="opps">${opps}</div>
       <button class="log tlog" data-log="1" aria-label="Game log">${myTurn && !G.over && hint && hint.why && pd.kind !== 'exchange' && pd.kind !== 'pick' ? `<div class="why">Hint: ${esc(hint.why)}</div>` : ''}${logHTML(s)}</button>
       <div class="stage"><div class="court"><div class="court-deck" aria-label="Court deck"></div></div><div class="prompt">${stage}</div>${treasuryHTML(s)}</div>
       <div class="me-row${finaleWin === ME ? ' won' : ''}"><div class="cards">${myCards}</div>${coinPile(me.coins)}
@@ -1174,7 +1174,7 @@
     const chars = (st.inquisitor ? E.INQ_CHARS : E.BASE_CHARS);
     const resume = store.game && !store.game.over && !G ? '<button class="btn" data-resume="1" style="width:100%;margin-top:8px">Resume last game</button>' : '';
     return `<div class="setup-wrap">
-      <div class="hero"><div class="fan">${chars.map((c) => cardEl(c)).join('')}</div><h1>Coup</h1><p>Bluff, call bluffs, be the last one standing.</p></div>
+      <div class="hero"><a class="hub" href="../" aria-label="All games"><img src="icon.svg" alt=""></a><div class="fan">${chars.map((c) => cardEl(c)).join('')}</div><h1>Coup</h1><p>Bluff, call bluffs, be the last one standing.</p></div>
       <div class="panel"><h2>Opponents</h2><div class="seg">${[1, 2, 3, 4, 5].map((n) => `<button class="${st.opps === n ? 'on' : ''}" data-opps="${n}">${n}</button>`).join('')}</div></div>
       <div class="panel"><h2>Computer level <button class="q" data-help="strength" aria-label="How strong">?</button></h2>
         <div class="seg">${lv('easy', 'Easy', notes.easy)}${lv('medium', 'Medium', notes.medium)}${lv('hard', 'Hard', notes.hard)}</div></div>

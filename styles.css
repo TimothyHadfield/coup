@@ -774,3 +774,14 @@ input[type=text] { background: var(--bg-soft); border: 1px solid var(--line); co
 }
 /* Find players (shared online.js) in the Play online sheet: full width under Make a room */
 .sheet [data-online-find] { width: 100%; min-height: 46px; margin-top: 8px; }
+/* the game's icon at the top left: opens the menu of all games (on a laptop the menu on the edge has it) */
+.hub { position: relative; flex: none; display: block; width: 26px; height: 26px; }
+.hub img { display: block; width: 26px; height: 26px; border-radius: 6px; }
+.hub::after { content: ""; position: absolute; inset: -8px -10px -8px -8px; }
+.game { position: relative; }
+.hero .hub, .game > .hub { position: absolute; left: 0; top: 0; z-index: 2; }
+#tab-play .hero { position: relative; }
+@media (min-width: 900px) { .hub { display: none; } }
+@media (max-width: 899px) { #tab-play .hero .fan { transform: scale(.88); transform-origin: 70% 50%; } }   /* clear of the icon in the corner */
+@media (max-width: 380px) { .opps .opp:first-child .nm { translate: 9px 0; } }
+.game > .hub { left: -8px; top: -6px; } .game > .hub, .game > .hub img { width: 24px; height: 24px; }  /* beside the seats, not inside them: the layout counts the seats */
