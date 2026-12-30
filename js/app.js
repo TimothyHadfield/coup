@@ -1443,8 +1443,10 @@
   function openRules() {
     if (!COACH) return;
     closeSheet();
-    try { history.pushState({ tab: store.tab, sheet: 1 }, ''); } catch (e) { /* history blocked */ }
-    COACH.rules(rulesSheet());
+    const r = rulesSheet();
+    // a sheet that was open left its own history entry, and Back uses that one
+    if (Profile && !(history.state && history.state.sheet)) r.onClose = Profile.backStep(() => COACH.closeRules());
+    COACH.rules(r);
   }
   // The guided first game: steps follow the game's own state; they step aside on other tabs and under sheets.
   const myQ = (kinds) => G && !G.over && G.s.pending && G.s.pending.p === ME && kinds.includes(G.s.pending.kind);
