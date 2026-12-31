@@ -174,17 +174,34 @@
   const pctTxt = (p) => (p == null || isNaN(p) ? '—' : Math.round(p * 100) + '%');
 
   // ------------------------------------------------------------------ tabs
-  function setTab(t, fromPop) {
-    if (!fromPop && t !== store.tab) {
-      try {
-        if (history.state && history.state.sheet) history.replaceState({ tab: t }, '');
-        else history.pushState({ tab: t }, '');
-      } catch (e) { /* history blocked */ }
-    }
+  // front: what covers the table on the Play tab: 'cards' (the first screen), 'new' (the setup a card opens) or ''.
+  // The address says where you are, so a reload comes back to it: nothing = the cards, #new, #play (the table) or #<tab>.
+  let front = '';
+  let rejoin = false;   // back into an online room after a reload, not there yet
+  const inRoom = () => rejoin || !!(G && G.online) || !!(NET && SNAP && SNAP.status !== 'none');
+  const here = () => ({ tab: store.tab, front: store.tab === 'play' ? front : '' });
+  function hist(replace) {
+    const s = here(), h = history.state || {};
+    const url = s.tab !== 'play' ? '#' + s.tab : s.front === 'new' ? '#new' : s.front ? location.pathname + location.search : '#play';
+    try { history[replace || h.sheet || h.pfBack ? 'replaceState' : 'pushState'](s, '', url); } catch (e) { /* history blocked */ }
+  }
+  // f (Play only): the front to show; left out = as it was
+  function setTab(t, fromPop, f) {
+    const was = store.tab, wasFront = front;
+    if (t === 'play' && f != null) front = inRoom() ? '' : f;
+    if (t === 'play' && !front && !G && !inRoom()) { if (store.game) G = store.game; else front = 'cards'; }
     store.tab = t; save();
+    if (!fromPop && (t !== was || front !== wasFront)) hist();
     document.querySelectorAll('nav.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     document.querySelectorAll('main .tab').forEach((s) => s.classList.toggle('active', s.id === 'tab-' + t));
     render();
+    if (wasFront && !front && G && !G.online && !G.over) run(++GEN);   // the computers waited under the cards
+  }
+  // A game was dealt: the table takes the place of the setup that led to it.
+  function toTable() {
+    const rep = store.tab === 'play' && front === 'new', move = store.tab !== 'play' || front;
+    front = '';
+    if (move) { store.tab = 'play'; hist(rep); setTab('play', true); } else renderPlay();
   }
   function render() {
     const t = store.tab;
@@ -196,7 +213,7 @@
 
   // ------------------------------------------------------------------ overlay
   function sheet(html, onClick) {
-    try { if (!(history.state && history.state.sheet)) history.pushState({ tab: store.tab, sheet: 1 }, ''); } catch (e) { /* history blocked */ }
+    try { const h = history.state || {}; if (!h.sheet) history[h.pfBack ? 'replaceState' : 'pushState'](Object.assign(here(), { sheet: 1 }), ''); } catch (e) { /* history blocked */ }
     const ov = $('#overlay');
     ov.innerHTML = `<div class="sheet-back" data-close="1"><div class="sheet" role="dialog">${html}</div></div>`;
     ov.onclick = (e) => {
@@ -213,7 +230,8 @@
     if (Profile && Profile.isOpen()) { Profile.closePanel(); return; }
     if ($('#overlay').innerHTML) { closeSheet(); return; }
     if (st.sheet) { history.back(); return; }
-    setTab(st.tab || 'play', true);
+    // from the table, a setup left behind it is skipped: Back leads to the cards
+    setTab(st.tab || 'play', true, (st.front === 'new' && store.tab === 'play' && !front) || st.front == null ? 'cards' : st.front);
   });
   function confirmBox(title, body, okLabel, onOk) {
     sheet(`<h3>${esc(title)}</h3><div class="body"><p class="muted">${esc(body)}</p></div>
@@ -319,7 +337,7 @@
       return;
     }
     const g = G || store.game;
-    if (!g || !g.s || g.tutorial) { Profile.settle(false); return; }
+    if (!g || !g.s || g.tutorial) { Profile.settle(false); return; }   // no game saved: one still open in the log was lost
     if (!G || g.recorded || g.over) return;
     const n = g.s.players.length;
     Profile.begin({ key: g.id, mode: 'computer', level: g.level, players: n, seat: seatOf(g.s), variant: variantOf(g.s), opp: new Array(n - 1).fill(g.level), daily: !!g.daily, seed: g.seed, challenge: g.fresh ? undefined : false });
@@ -339,7 +357,7 @@
     try { Profile.recordResult(r); } catch (e) { /* stats never break the game */ }
   }
   // Quitting (or dealing again) after your first move counts as a loss. The game may be off the table
-  // (G is null after an online room) but still saved, waiting behind "Resume last game".
+  // (G is null after an online room) but still saved, waiting behind "Continue".
   const localGame = () => (G ? (G.online ? null : G) : store.game || null);
   const movedIn = (g) => !!(g && !g.online && !g.over && !g.counted && g.moved);
   function recordQuit() {
@@ -347,6 +365,9 @@
     if (movedIn(g)) recordProfile(false, g);
     else if (Profile && g && !g.over) Profile.abandon();
   }
+  const quitAsk = (g) => ['Quit this game?', g && g.moved && !g.tutorial ? 'It counts as a loss in My stats.' : 'It will count as unfinished.', 'Quit'];
+  // a new game over one you had played in: asks, as Quit does
+  function askNew(then) { const g = localGame(); askLeave('g', movedIn(g) ? quitAsk(g) : null, then); }
   function undo() {
     if (!G || G.online || G.daily || G.over || isChal() || !undoStack.length) return;
     const o = JSON.parse(undoStack.pop());
@@ -389,7 +410,7 @@
     hint = null; selAction = null;
     for (const k in says) delete says[k];
     save();
-    renderPlay();
+    toTable();
     fxDeal(s);
     run(GEN);
   }
@@ -418,13 +439,13 @@
   function isDriver() { try { const d = localStorage.getItem(DRIVER); return !d || d === TAB_ID; } catch (e) { return true; } }
   // Safety net: if a computer is due to move and no game loop is running, start one.
   setInterval(() => {
-    if (!G || G.online || G.over || !G.s.pending || isHuman(G.s.pending.p) || !isDriver()) return;
+    if (!G || front || G.online || G.over || !G.s.pending || isHuman(G.s.pending.p) || !isDriver()) return;
     if (loops && Date.now() - tick < 10000) return;
     revived++; console.warn('game loop restarted', loops, G.s.turnNo);
     run(++GEN);
   }, 3000);
   async function runLoop(gen) {
-    while (G && gen === GEN) {
+    while (G && gen === GEN && !front) {   // the computers wait while the cards or a setup are up
       tick = Date.now();
       const s = G.s;
       const pd = s.pending;
@@ -435,7 +456,7 @@
         return;
       }
       await sleep(pd.kind === 'action' ? SPEED[S().speed] * 0.5 : 60);
-      if (!G || gen !== GEN || !isDriver()) return;
+      if (!G || gen !== GEN || front || !isDriver()) return;
       const view = E.view(s, pd.p);
       const legal = pd.kind === 'action' ? E.legalActions(s, pd.p) : null;
       const r = AI.decide(view, pd, G.level, Math.random, legal, s.rules);
@@ -715,7 +736,9 @@
     const root = $('#tab-play');
     if (store.tab !== 'play') return;
     logSync();
-    if (!G) { root.innerHTML = `<div class="felt tbl-surface tbl-wood-dark">${NET && SNAP && SNAP.status !== 'none' ? lobbyHTML() : setupHTML()}</div>`; return; }
+    if (inRoom()) front = ''; else if (!G && !front) { front = 'cards'; hist(true); }   // no game on the table (quit, or the room is gone): the cards
+    if (front === 'cards') { renderCards(root); return; }
+    if (front || !G) { root.innerHTML = `<div class="felt tbl-surface tbl-wood-dark">${front ? setupHTML() : lobbyHTML()}</div>`; return; }
     if (!G.online && !G.over && !G.s.pending) { finish(); return; }   // the game just ended
     const s = G.s;
     const pd = s.pending;
@@ -1040,6 +1063,7 @@
   }
   async function netLeave() {
     const room = NET;
+    rejoin = false;
     if (Profile) Profile.abandon('online');
     NET = null; SNAP = null; G = null; ME = 0;
     store.netOn = false; save();
@@ -1059,6 +1083,7 @@
   function onSnap(snap) {
     SNAP = snap;
     if (snap) netLog({ t: 'snap', st: snap.status, toAct: snap.toAct, turn: snap.pub && snap.pub.turnNo, pd: snap.mine && snap.mine.pending ? snap.mine.pending.kind : '', err: snap.error || '' });
+    if (snap && snap.status !== 'none') rejoin = false;
     if (!snap || ['none', 'closed', 'left'].includes(snap.status)) {
       if (snap && snap.status === 'closed') toast('The host closed the room.');
       if (Profile && snap && snap.status !== 'none') Profile[snap.status === 'closed' ? 'cancel' : 'abandon']('online');
@@ -1066,6 +1091,7 @@
       SNAP = null; G = null; ME = 0;
       renderPlay(); return;
     }
+    if (front) { front = ''; if (store.tab === 'play') hist(); }   // into the room, over the cards
     if ((snap.status === 'playing' || snap.status === 'finished') && snap.pub) {
       const fresh = !G || !G.online;
       if (fresh) {
@@ -1149,17 +1175,47 @@
     if (!Profile) return;
     const day = Profile.daily.date();
     if (G && G.online) { Profile.closePanel(); toast('Leave the online room first.'); return; }
-    if (G && G.daily === day && !G.over) { Profile.closePanel(); setTab('play'); return; }
-    if (!G && store.game && store.game.daily === day && !store.game.over) {   // today's Daily, paused behind "Resume"
-      Profile.closePanel(); if (store.tab !== 'play') setTab('play');
-      G = store.game; renderPlay(); run(++GEN); return;
-    }
+    const g = localGame();
+    if (g && g.daily === day && !g.over) { Profile.closePanel(); setTab('play', false, ''); return; }   // today's goes on
     if (Profile.daily.played(day)) { Profile.openPanel({ tab: 'daily' }); return; }
-    if (movedIn(localGame())) { Profile.closePanel(); toast('Finish or quit this game first.'); return; }
     Profile.closePanel();
-    if (store.tab !== 'play') setTab('play');
-    newGame({ daily: day });
+    askNew(() => newGame({ daily: day }, true));
   }
+  // ---- the first screen (js/start.js, the look shared with other games; pictures js/start-art.js)
+  const CARDS = [
+    { id: 'base', name: 'Base game', sub: '5 characters, 2–6 players' },
+    { id: 'inquisitor', name: 'Inquisitor', sub: 'Replaces all 3 Ambassadors' },
+    { id: 'factions', name: 'Factions', sub: 'Two sides; Convert and Embezzle' },
+    { id: 'two', name: '2-player deal', sub: 'Official setup for 1 opponent' },
+  ];
+  // A card sets its own variant and leaves the other two off; the setup it opens has all three switches.
+  function pickCard(id) {
+    const st = S();
+    st.inquisitor = id === 'inquisitor'; st.factions = id === 'factions'; st.twoDeal = id === 'two';
+    if (id === 'two') { if (st.opps !== 1) store.oppsWas = st.opps; st.opps = 1; }
+    else if (store.oppsWas) { if (st.opps === 1) st.opps = store.oppsWas; store.oppsWas = 0; }   // the number you had before that card
+    setTab('play', false, 'new');
+  }
+  function dailyDone() { try { return Profile.daily.played(Profile.daily.date()); } catch (e) { return false; } }
+  function renderCards(root) {
+    const g = store.game && store.game.s ? store.game : null, r = g && g.s.rules;
+    const now = !g ? '' : r.factions ? 'factions' : r.chars.includes('Inquisitor') ? 'inquisitor' : r.twoPlayerDeal ? 'two' : 'base';
+    if (!$('.felt > .st', root)) root.innerHTML = '<div class="felt tbl-surface tbl-wood-dark"><div class="front-top"><a class="hub" href="../" aria-label="All games"><img src="icon.svg" alt=""></a><h1>Coup</h1></div><div class="st"></div></div>';
+    START.show($('.felt > .st', root), {
+      cards: CARDS.map((c) => Object.assign({ art: window.CoupStartArt(c.id), now: c.id !== now ? '' : g.over ? 'Game over' : 'Playing' }, c)),
+      cont: !g ? '' : (g.tutorial ? 'Guided game' : g.daily ? 'Daily' : variantOf(g.s)) + ' · ' + g.s.players.length + ' players · ' + (g.over ? 'Game over' : 'Turn ' + g.s.turnNo),
+      links: [['online', 'Play online']].concat(Profile ? [['daily', dailyDone() ? 'Daily ✓' : 'Daily game'], ['stats', 'My stats']] : []),
+      pick: pickCard,
+      rules: COACH ? (id) => { if (id === 'two') help(HELP.twodeal); else openRules({ inquisitor: 'chars', factions: 'factions' }[id]); } : null,
+      go: () => setTab('play', false, ''),
+      link: (k) => { if (k === 'daily') startDaily(); else if (k === 'stats') Profile.openPanel(); else { if (COACH) COACH.closeOffer(); openOnline(); } },
+    });
+  }
+  const sw = (key) => `<label class="switch"><input type="checkbox" data-sw="${key}" ${S()[key] ? 'checked' : ''}><span></span></label>`;
+  // the three variants: the same switches in the setup and in Settings
+  const variantRows = () => `<div class="setrow"><div class="k">Inquisitor<small>Replaces all 3 Ambassadors</small></div>${sw('inquisitor')}</div>
+      <div class="setrow"><div class="k">2-player deal <button class="q" data-help="twodeal">?</button><small>Official setup for 1 opponent</small></div>${sw('twoDeal')}</div>
+      <div class="setrow"><div class="k">Factions <button class="q" data-help="factions">?</button><small>Two sides; Convert and Embezzle</small></div>${sw('factions')}</div>`;
   function setupHTML() {
     const st = S();
     const lv = (k, label, note) => `<button class="${st.level === k ? 'on' : ''}" data-level="${k}">${label}<small>${note}</small></button>`;
@@ -1172,14 +1228,14 @@
     } : { easy: 'plays honest', medium: 'counts cards', hard: 'reads the table' };
     const rec = ['easy', 'medium', 'hard'].map((k) => `<span>${k[0].toUpperCase() + k.slice(1)} ${store.stats[k].w}/${store.stats[k].g}</span>`).join('');
     const chars = (st.inquisitor ? E.INQ_CHARS : E.BASE_CHARS);
-    const resume = store.game && !store.game.over && !G ? '<button class="btn" data-resume="1" style="width:100%;margin-top:8px">Resume last game</button>' : '';
-    return `<div class="setup-wrap">
-      <div class="hero"><a class="hub" href="../" aria-label="All games"><img src="icon.svg" alt=""></a><div class="fan">${chars.map((c) => cardEl(c)).join('')}</div><h1>Coup</h1><p>Bluff, call bluffs, be the last one standing.</p></div>
+    return `<div class="setup-wrap new">
+      <div class="hero">${START.back('Back')}<div class="fan">${chars.map((c) => cardEl(c)).join('')}</div><h1>New game</h1></div>
       <div class="panel"><h2>Opponents</h2><div class="seg">${[1, 2, 3, 4, 5].map((n) => `<button class="${st.opps === n ? 'on' : ''}" data-opps="${n}">${n}</button>`).join('')}</div></div>
       <div class="panel"><h2>Computer level <button class="q" data-help="strength" aria-label="How strong">?</button></h2>
         <div class="seg">${lv('easy', 'Easy', notes.easy)}${lv('medium', 'Medium', notes.medium)}${lv('hard', 'Hard', notes.hard)}</div></div>
+      <div class="panel vars">${variantRows()}</div>
       ${Profile ? `<div class="chal-row">${Profile.challengeHTML()}</div>` : ''}
-      <div class="row" style="gap:8px"><button class="btn primary" data-new="1" style="flex:2;min-height:50px;font-size:17px">Deal</button><button class="btn" data-online="1" style="flex:1;min-height:50px">Online</button></div>${resume}
+      <div class="row" style="gap:8px"><button class="btn primary" data-new="1" style="flex:2;min-height:50px;font-size:17px">Deal</button><button class="btn" data-online="1" style="flex:1;min-height:50px">Online</button></div>
       ${Profile ? `<div class="row pf-row"><button class="btn pf-open me-btn" data-me="1" aria-label="My stats">${meLabel()}</button><button class="btn daily-btn" data-daily="1">${dailyLabel()}</button></div>` : `<div class="record">Your wins: ${rec}</div>`}
     </div>`;
   }
@@ -1369,7 +1425,6 @@
   function renderSettings() {
     const st = S();
     const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class="${st[key] === v ? 'on' : ''}" data-set="${key}" data-val="${v}">${l}</button>`).join('')}</div>`;
-    const sw = (key) => `<label class="switch"><input type="checkbox" data-sw="${key}" ${st[key] ? 'checked' : ''}><span></span></label>`;
     const tot = ['easy', 'medium', 'hard'].map((k) => `${k[0].toUpperCase() + k.slice(1)}: ${store.stats[k].w} of ${store.stats[k].g}`).join(' · ');
     $('#tab-settings').innerHTML = `<div class="set">
       <div class="label" style="margin:4px 0">Play</div>
@@ -1379,9 +1434,7 @@
       <div class="setrow"><div class="k">Confirm challenges<small>Ask "Sure?" before you challenge</small></div>${sw('confirmChallenge')}</div>
       <div class="setrow"><div class="k">How much people bluff <button class="q" data-help="bluff">?</button><small>Used for every odds number</small></div>${seg('bluff', [[0.15, 'Rarely'], [0.3, 'Some'], [0.5, 'Often']])}</div>
       <div class="label" style="margin:16px 0 4px">Variants</div>
-      <div class="setrow"><div class="k">Inquisitor<small>Replaces all 3 Ambassadors</small></div>${sw('inquisitor')}</div>
-      <div class="setrow"><div class="k">2-player deal <button class="q" data-help="twodeal">?</button><small>Official setup for 1 opponent</small></div>${sw('twoDeal')}</div>
-      <div class="setrow"><div class="k">Factions <button class="q" data-help="factions">?</button><small>Two sides; Convert and Embezzle</small></div>${sw('factions')}</div>
+      ${variantRows()}
       <div class="label" style="margin:16px 0 4px">Help</div>
       <div class="setrow"><div class="k">Rules<small>The whole game on one page</small></div><button class="btn small" data-rules="1">Rules</button></div>
       <div class="setrow"><div class="k">Guided first game<small>2 Easy computers, step by step</small></div><button class="btn small" data-tutorial="1">Start</button></div>
@@ -1440,10 +1493,11 @@
       ],
     };
   }
-  function openRules() {
+  function openRules(section) {
     if (!COACH) return;
     closeSheet();
     const r = rulesSheet();
+    if (section) r.open = section;
     // a sheet that was open left its own history entry, and Back uses that one
     if (Profile && !(history.state && history.state.sheet)) r.onClose = Profile.backStep(() => COACH.closeRules());
     COACH.rules(r);
@@ -1465,16 +1519,12 @@
   function startTutorial() {
     if (!COACH || !tour) return;
     if (G && G.online) { toast('Leave the online room first.'); return; }
-    if (movedIn(localGame())) { toast('Finish or quit this game first.'); return; }
     closeSheet();
-    if (store.tab !== 'play') setTab('play');
-    tour.reset();
-    newGame({ tutorial: true });
-    tour.start();
+    askNew(() => { tour.reset(); newGame({ tutorial: true }, true); tour.start(); });
   }
   function offerTutorial() {
-    if (!COACH || !tour || tour.seen() || COACH.offered('coup-first') || G) return;
-    COACH.offer({ id: 'coup-first', title: 'New to Coup?', text: 'Play a guided first game against two Easy computers.', yes: 'Teach me', no: 'No thanks', onYes: () => startTutorial(), place: 'auto', avoid: ['#tab-play [data-new]'] });
+    if (!COACH || !tour || tour.seen() || COACH.offered('coup-first') || store.game || inRoom()) return;
+    COACH.offer({ id: 'coup-first', title: 'New to Coup?', text: 'Play a guided first game against two Easy computers.', yes: 'Teach me', no: 'No thanks', onYes: () => startTutorial(), place: 'auto', avoid: ['#tab-play [data-new]', '.st-tx'] });
   }
 
   const HELP = {
@@ -1496,12 +1546,13 @@
     const b = e.target.closest('button, [data-opp], [data-card]');
     if (!b) return;
     const ds = b.dataset;
-    if (ds.tab) { setTab(ds.tab); return; }
+    if (ds.tab) { setTab(ds.tab, false, ds.tab === 'play' && store.tab === 'play' ? 'cards' : undefined); return; }   // Play tapped again: the cards
+    if (b.classList.contains('st-back')) { setTab('play', false, 'cards'); return; }
     if (ds.help) { help(HELP[ds.help] || ''); return; }
     // ---- play setup
     if (ds.opps) { S().opps = +ds.opps; save(); renderPlay(); return; }
     if (ds.level) { S().level = ds.level; save(); renderPlay(); return; }
-    if (ds.new) { closeSheet(); newGame(); return; }
+    if (ds.new) { closeSheet(); askNew(() => newGame(null, true)); return; }
     if (ds.online) { if (COACH) COACH.closeOffer(); openOnline(); return; }
     if (ds.netleave) {
       if (G && !G.over) { askLeave('online', ['Leave this game?', 'A computer takes over your seat.', 'Leave'], netLeave); return; }
@@ -1514,11 +1565,10 @@
       NET.setSeat(+ds.seat, st.kind === 'empty' ? 'computer' : 'empty').then((r) => { if (r && !r.ok) toast(netMsg(r.message)); });
       return;
     }
-    if (ds.resume) { G = store.game; renderPlay(); run(++GEN); return; }
     if (ds.quit) {
       if (G && G.online) { if (G.over) netLeave(); else askLeave('online', ['Leave this game?', 'A computer takes over your seat.', 'Leave'], netLeave); return; }
       if (G && G.over) { quitGame(); return; }
-      askLeave('g', ['Quit this game?', G && G.moved && !G.tutorial ? 'It counts as a loss in My stats.' : 'It will count as unfinished.', 'Quit'], quitGame); return;
+      askLeave('g', quitAsk(G), quitGame); return;
     }
     if (ds.review) { openReview(); return; }
     if (ds.undo) { undo(); return; }
@@ -1636,7 +1686,7 @@
   }
   document.addEventListener('change', (e) => {
     const t = e.target;
-    if (t.dataset.sw) { S()[t.dataset.sw] = t.checked; save(); return; }
+    if (t.dataset.sw) { S()[t.dataset.sw] = t.checked; save(); if (store.tab === 'play') renderPlay(); return; }
   });
   document.addEventListener('input', (e) => {
     const t = e.target;
@@ -1682,7 +1732,7 @@
         game: 'coup', levels: PF_LEVELS, achievements: ACHIEVEMENTS, draws: false,
         modes: { computer: { name: 'Vs the computer' }, help: { name: 'With Hint or Undo' }, online: { name: 'Online' }, friends: { hide: true } }, log: LOG,
         daily: { title: 'Daily game', onPlay: () => startDaily() },
-        onChange: (what) => { if (store.tab === 'play' && !G && (what === 'me' || what === 'import' || what === 'result' || what === 'reset')) renderPlay(); },
+        onChange: (what) => { if (store.tab === 'play' && front && (what === 'me' || what === 'import' || what === 'result' || what === 'reset')) renderPlay(); },
       });
       // bring the old win counts into My stats once (unrated: they were counted before ratings existed)
       if (!store.pfMoved) {
@@ -1702,7 +1752,7 @@
     try {
       tour = COACH.tour({
         id: 'coup-first', steps: tutSteps(),
-        pauseIf: () => store.tab !== 'play' || !(G && G.tutorial) || !!$('#overlay').innerHTML || !!(Profile && Profile.isOpen()),
+        pauseIf: () => store.tab !== 'play' || !!front ||!(G && G.tutorial) || !!$('#overlay').innerHTML || !!(Profile && Profile.isOpen()),
       });
     } catch (e) { console.warn('coach', e); }
   }
@@ -1711,20 +1761,26 @@
     const ae = document.activeElement;
     if (NET || $('#overlay').innerHTML || (COACH && COACH.rulesOpen()) || (Profile && Profile.isOpen())) return false;
     if (ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)) return false;
-    return !G || G.over;
+    return !G || G.over || !!front;
   };
   // a finished game stays on the table after a reload (result + Review), until Close or New game
-  if (store.game && store.game.s && store.game.s.pending !== undefined) G = store.game;
+  // (behind an online room it waits in store.game)
+  rejoin = !!store.netOn;
+  if (!rejoin && store.game && store.game.s && store.game.s.pending !== undefined) G = store.game;
   claimDriver();
-  try { history.replaceState({ tab: store.tab || 'play' }, ''); } catch (e) { /* history blocked */ }
-  setTab(store.tab || 'play', true);
+  // The address says where to open (see hist); without one the cards. An online room goes first.
+  const at0 = location.hash.slice(1);
+  store.tab = ['table', 'learn', 'settings'].includes(at0) ? at0 : 'play';
+  front = rejoin ? '' : at0 === 'new' ? 'new' : G && (at0 === 'play' || store.tab !== 'play') ? '' : 'cards';
+  hist(true);
+  setTab(store.tab, true);
   if (G && !G.over) run(++GEN);
   if (G && G.tutorial && !G.over && tour) tour.resume();
   else setTimeout(offerTutorial, 600);
   // back into an online room after a reload
-  if (store.netOn) {
-    netRoom().then((room) => room.resume()).then((ok) => { if (!ok) { NET = null; store.netOn = false; save(); renderPlay(); } })
-      .catch(() => { NET = null; store.netOn = false; save(); renderPlay(); });
+  if (rejoin) {
+    const gone = () => { rejoin = false; NET = null; store.netOn = false; save(); renderPlay(); };
+    netRoom().then((room) => (rejoin ? room.resume().then((ok) => { if (!ok) gone(); }) : (NET = null))).catch(gone);   // Cancel tapped meanwhile: left alone
   }
   window.__coup = { get G() { return G; }, get SNAP() { return SNAP; }, store: () => store, netLog: NETLOG, get revived() { return revived; }, newGame, step: (d) => human(d), undo, get undoCount() { return undoStack.length; }, startDaily, startTutorial, get tour() { return tour; },
     park: () => { GEN++; G = null; renderPlay(); } };   // tests: what leaving an online room does to a local game
