@@ -42,6 +42,8 @@
     return JSON.parse(JSON.stringify(DEFAULTS));
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* storage full or blocked */ } }
+  const kitRoom = () => { try { return !!localStorage.getItem('online.coup'); } catch (e) { return false; } };
+  if (kitRoom()) store.netOn = true;   // a reload without internet dropped our own mark, but the kit kept the room: try it again
   const S = () => store.settings;
 
   // ------------------------------------------------------------------ art
@@ -205,7 +207,10 @@
       if (b && onClick) onClick(b.dataset.s, b, e);
     };
   }
-  function closeSheet() { $('#overlay').innerHTML = ''; $('#overlay').onclick = null; }
+  function closeSheet() {
+    $('#overlay').innerHTML = ''; $('#overlay').onclick = null;
+    if (netJoining) netLeave();   // the Online form closed while still asking the host: stop asking
+  }
   // Back: close an open sheet first, skip a stale sheet entry, otherwise go to the previous tab
   window.addEventListener('popstate', (e) => {
     const st = e.state || {};
@@ -995,16 +1000,17 @@
   let NET = null;       // the online room object
   let SNAP = null;      // its latest snapshot
   let netBusy = false;
+  let netJoining = false;   // asking a host to let us in, no answer yet
   async function netRoom() {
     if (NET) return NET;
-    const mod = await import(new URL('js/online.js?v=b68202f2', document.baseURI).href);
-    NET = mod.createOnline({ game: window.CoupGame.game, gameId: 'coup', botDelayMs: SPEED[S().speed] });
-    NET.on('change', onSnap);
+    const mod = await import(new URL('js/online.js?v=e980ca45', document.baseURI).href);
+    const room = NET = mod.createOnline({ game: window.CoupGame.game, gameId: 'coup', botDelayMs: SPEED[S().speed] });
+    NET.on('change', (snap) => { if (!NET || NET === room) onSnap(snap); });   // (not a room we left, while already asking for the next one)
     NET.on('error', (msg) => toast(netMsg(msg && msg.message || msg)));
     return NET;
   }
   // "Find players": lists waiting rooms; one tap types the code and presses Join.
-  import(new URL('js/online.js?v=b68202f2', document.baseURI).href).then((mod) => {
+  import(new URL('js/online.js?v=e980ca45', document.baseURI).href).then((mod) => {
     mod.findPlayers({ online: () => netRoom(), code: '#netCode', join: '.sheet [data-s="join"]', create: '.sheet [data-s="create"]' });
   }).catch(() => {});
   // a browser's technical error ("Importing a module script failed.") in words a player understands
@@ -1032,13 +1038,16 @@
     toast('Looking for room ' + code + '…');
     try {
       const room = await netRoom();
+      netJoining = true;
       const r = await room.joinRoom(code, netName());
-      if (!r.ok) toast(r.message ? netMsg(r.message) : 'Could not join.');
-      else { store.netOn = true; save(); closeSheet(); }
+      netJoining = false;
+      if (r.ok) { store.netOn = true; save(); closeSheet(); }
+      else if (!r.left) toast(r.message ? netMsg(r.message) : 'Could not join.');   // left = went away before the host answered
     } catch (e) { toast('Online play could not load. Check the connection.'); }
-    netBusy = false; renderPlay();
+    netBusy = netJoining = false; renderPlay();
   }
   async function netLeave() {
+    netJoining = false;
     const room = NET;
     if (Profile) Profile.abandon('online');
     NET = null; SNAP = null; G = null; ME = 0;
@@ -1723,7 +1732,7 @@
   else setTimeout(offerTutorial, 600);
   // back into an online room after a reload
   if (store.netOn) {
-    netRoom().then((room) => room.resume()).then((ok) => { if (!ok) { NET = null; store.netOn = false; save(); renderPlay(); } })
+    netRoom().then((room) => room.resume()).then((ok) => { if (!ok) { NET = null; store.netOn = false; } save(); if (!ok) renderPlay(); })
       .catch(() => { NET = null; store.netOn = false; save(); renderPlay(); });
   }
   window.__coup = { get G() { return G; }, get SNAP() { return SNAP; }, store: () => store, netLog: NETLOG, get revived() { return revived; }, newGame, step: (d) => human(d), undo, get undoCount() { return undoStack.length; }, startDaily, startTutorial, get tour() { return tour; },

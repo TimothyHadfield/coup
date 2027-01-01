@@ -1,5 +1,7 @@
 # Coup — chat log
 
+## 2027-01-01 — shared kits e980ca45 / 2.5.2 / 1.0.4 (builder rollout-A): copied in, three small changes around joining, leaving and reloading a room; see progress.md.
+
 ## 2026-10-19 — first build + phase 2 (builder agent)
 - **Asked:** build Coup (vs computer with measured levels, odds on every claim, hint + study review, real-table companion), then phase 2: exact rules + variants, online seats, ideas, art, design, QA.
 - **Built:** engine (base, Inquisitor, 2-player deal), Bayesian odds, three computer levels, Play/Table/Learn/Settings, original SVG art (art sub-agent), online rooms via shared online.js, `data/stats.json` simulations, `docs/rules-check.md` (research sub-agent), `docs/ideas.md`.
