@@ -1003,14 +1003,14 @@
   let netJoining = false;   // asking a host to let us in, no answer yet
   async function netRoom() {
     if (NET) return NET;
-    const mod = await import(new URL('js/online.js?v=e980ca45', document.baseURI).href);
+    const mod = await import(new URL('js/online.js?v=8cf0e991', document.baseURI).href);
     const room = NET = mod.createOnline({ game: window.CoupGame.game, gameId: 'coup', botDelayMs: SPEED[S().speed] });
     NET.on('change', (snap) => { if (!NET || NET === room) onSnap(snap); });   // (not a room we left, while already asking for the next one)
     NET.on('error', (msg) => toast(netMsg(msg && msg.message || msg)));
     return NET;
   }
   // "Find players": lists waiting rooms; one tap types the code and presses Join.
-  import(new URL('js/online.js?v=e980ca45', document.baseURI).href).then((mod) => {
+  import(new URL('js/online.js?v=8cf0e991', document.baseURI).href).then((mod) => {
     mod.findPlayers({ online: () => netRoom(), code: '#netCode', join: '.sheet [data-s="join"]', create: '.sheet [data-s="create"]' });
   }).catch(() => {});
   // a browser's technical error ("Importing a module script failed.") in words a player understands
